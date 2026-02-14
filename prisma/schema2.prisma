@@ -1,0 +1,230 @@
+// ═══════════════════════════════════════════════════════════
+// PhishGuard — Prisma Schema
+// Phishing Awareness Testing Platform for Families & Friends
+// ═══════════════════════════════════════════════════════════
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────
+// USER & AUTH
+// ─────────────────────────────────────
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  avatarUrl String?  @map("avatar_url")
+  plan      Plan     @default(FREE)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relationships
+  participants Participant[]
+  campaigns    Campaign[]
+
+  // Notification preferences
+  notifyOnClick  Boolean @default(true) @map("notify_on_click")
+  weeklySummary  Boolean @default(false) @map("weekly_summary")
+
+  @@map("users")
+}
+
+enum Plan {
+  FREE
+  FAMILY
+}
+
+// ─────────────────────────────────────
+// PARTICIPANTS (people being tested)
+// ─────────────────────────────────────
+
+model Participant {
+  id           String       @id @default(cuid())
+  name         String       // nickname like "Dad", "Uncle Jim"
+  email        String
+  relationship Relationship @default(FAMILY)
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  // Owner
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Relationships
+  campaignParticipants CampaignParticipant[]
+  testResults          TestResult[]
+
+  @@unique([userId, email]) // prevent duplicate participants per user
+  @@map("participants")
+}
+
+enum Relationship {
+  FAMILY
+  FRIEND
+  COLLEAGUE
+}
+
+// ─────────────────────────────────────
+// BRANDS & TEMPLATES
+// ─────────────────────────────────────
+
+model Brand {
+  id        String   @id @default(cuid())
+  name      String   @unique // "Amazon", "PayPal", "Netflix"
+  icon      String   // emoji or icon identifier
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relationships
+  templates Template[]
+
+  @@map("brands")
+}
+
+model Template {
+  id          String       @id @default(cuid())
+  name        String       // "Suspicious Order Confirmation"
+  subject     String       // email subject line
+  previewText String       @map("preview_text") // short description shown in UI
+  htmlBody    String       @map("html_body") @db.Text // full email HTML
+  difficulty  Difficulty   @default(MEDIUM)
+  active      Boolean      @default(true)
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  // Parent brand
+  brandId String @map("brand_id")
+  brand   Brand  @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  // Landing page shown when victim clicks the link
+  landingPageId String?      @map("landing_page_id")
+  landingPage   LandingPage? @relation(fields: [landingPageId], references: [id])
+
+  // Relationships
+  testResults TestResult[]
+
+  @@map("templates")
+}
+
+enum Difficulty {
+  EASY   // obvious scam, easy to spot
+  MEDIUM // realistic but has red flags
+  HARD   // very convincing, hard to detect
+}
+
+// The fake page participants see after clicking a phishing link
+model LandingPage {
+  id        String   @id @default(cuid())
+  name      String   // "Fake Amazon Login", "Fake PayPal Verify"
+  htmlBody  String   @map("html_body") @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  templates Template[]
+
+  @@map("landing_pages")
+}
+
+// ─────────────────────────────────────
+// CAMPAIGNS
+// ─────────────────────────────────────
+
+model Campaign {
+  id        String         @id @default(cuid())
+  name      String         // "Holiday Scam Test"
+  status    CampaignStatus @default(DRAFT)
+  schedule  Schedule       @default(IMMEDIATE)
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  // Owner
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Relationships
+  campaignParticipants CampaignParticipant[]
+  testResults          TestResult[]
+
+  @@map("campaigns")
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+enum Schedule {
+  IMMEDIATE
+  SPREAD_1_WEEK
+  SPREAD_2_WEEKS
+}
+
+// Junction: which participants are in which campaign
+model CampaignParticipant {
+  id String @id @default(cuid())
+
+  campaignId    String @map("campaign_id")
+  campaign      Campaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  participantId String @map("participant_id")
+  participant   Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, participantId])
+  @@map("campaign_participants")
+}
+
+// ─────────────────────────────────────
+// TEST RESULTS (the core tracking data)
+// ─────────────────────────────────────
+
+model TestResult {
+  id        String     @id @default(cuid())
+  status    TestStatus @default(PENDING)
+  sentAt    DateTime?  @map("sent_at")
+  openedAt  DateTime?  @map("opened_at")
+  clickedAt DateTime?  @map("clicked_at")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  // Tracking token embedded in email links (unique per test)
+  trackingToken String @unique @map("tracking_token")
+
+  // Relationships
+  campaignId    String @map("campaign_id")
+  campaign      Campaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  participantId String @map("participant_id")
+  participant   Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  templateId    String @map("template_id")
+  template      Template    @relation(fields: [templateId], references: [id])
+
+  // Did they enter credentials on the landing page?
+  credentialsCaptured Boolean @default(false) @map("credentials_captured")
+
+  // Metadata
+  userAgent String? @map("user_agent")
+  ipAddress String? @map("ip_address")
+
+  @@index([campaignId])
+  @@index([participantId])
+  @@index([trackingToken])
+  @@map("test_results")
+}
+
+enum TestStatus {
+  PENDING   // scheduled but not sent
+  SENT      // email delivered
+  OPENED    // email opened (tracking pixel)
+  CLICKED   // clicked the phishing link
+  CAPTURED  // entered info on landing page
+  SAFE      // enough time passed, didn't engage
+}

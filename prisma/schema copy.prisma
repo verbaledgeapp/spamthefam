@@ -1,0 +1,281 @@
+// ================================
+// Prisma Generator & Datasource
+// ================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+// ================================
+// Enums
+// ================================
+
+enum Medium {
+  EMAIL
+  SMS
+  WHATSAPP
+  PHONE
+}
+
+enum ActionType {
+  RANDOM
+  SCHEDULED
+  ON_DEMAND
+}
+
+enum ActionStatus {
+  PENDING
+  SENT
+  OPENED
+  CLICKED
+  PASSED
+  FAILED
+}
+
+enum FrequencyUnit {
+  DAY
+  WEEK
+  MONTH
+}
+
+enum TestPointType {
+  LINK
+  BUTTON
+  FORM_SUBMIT
+  PAGE_VIEW
+  SMS_REPLY
+  PHONE_OPTION
+}
+
+enum TestEventType {
+  OPENED
+  CLICKED
+  SUBMITTED
+  PAGE_VIEW
+  IGNORED
+}
+
+
+// ================================
+// Auth Models (unchanged)
+// ================================
+
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  sessions      Session[]
+  accounts      Account[]
+
+  groups        Group[]
+  participants  Participant[]
+  brands        Brand[]       //for brand bookmarks?
+  testActions   TestAction[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String   @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// ================================
+// Groups
+// ================================
+
+model Group {
+  id        String   @id @default(cuid())
+  name      String
+  userId    String
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  participants Participant[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// ================================
+// Participants
+// ================================
+
+model Participant {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  phone     String?
+  userId    String
+  groupId   String
+
+  user      User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group     Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  assignments ParticipantTemplate[] //delete
+  brandTemplates BrandTemplate[]
+  testActions TestAction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([groupId])
+}
+
+// ================================
+// Brand
+// ================================
+
+model Brand {
+  id          String   @id @default(cuid())
+  name       String
+  description String?
+  category    String
+  isCustom    Boolean  @default(false)
+  createdById String?
+
+  createdBy   User?                  @relation(fields: [createdById], references: [id])
+  brandTemplates BrandTemplate[]
+  assignments ParticipantTemplate[]
+  testActions TestAction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ================================
+// Brand ↔ Template Assignment
+// ================================
+
+model BrandTemplate {
+  id             String   @id @default(cuid())
+  participantId  String
+  templateId     String
+
+  // MULTI-MEDIUM support (matches UI)
+  mediums          Medium[]
+
+  actionType       ActionType @default(ON_DEMAND)
+
+  frequencyAmount  Int?
+  frequencyUnit    FrequencyUnit?
+
+  participant Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  brand    Brand    @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([participantId, templateId])
+}
+
+// ================================
+// Participant ↔ Template Assignment
+// ================================
+
+model ParticipantTemplate {
+  id             String   @id @default(cuid())
+  participantId  String
+  templateId     String
+
+  // MULTI-MEDIUM support (matches UI)
+  mediums          Medium[]
+
+  actionType       ActionType @default(ON_DEMAND)
+
+  frequencyAmount  Int?
+  frequencyUnit    FrequencyUnit?
+
+  participant Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  brand    Brand    @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([participantId, templateId])
+}
+
+// ================================
+// Test Actions (Simulations)
+// ================================
+
+model TestAction {
+  id            String       @id @default(cuid())
+  userId        String
+  participantId String
+  templateId    String
+
+  medium        Medium
+  actionType    ActionType
+  status        ActionStatus
+
+  sentAt        DateTime?
+  openedAt      DateTime?
+  clickedAt     DateTime?
+
+  score         Int?
+
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  participant  Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  brand     Brand    @relation(fields: [templateId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([participantId])
+  @@index([status])
+  @@index([userId])
+}

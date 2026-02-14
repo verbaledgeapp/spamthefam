@@ -1,0 +1,732 @@
+// ════════════════════════════════════════════════════════════
+// PhishGuard — Improved Prisma Schema
+// Changes marked with: // 🔧 FIX | // ✨ NEW | // ⚠️ CHANGED
+// ════════════════════════════════════════════════════════════
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ════════════════════════════════════
+// Enums
+// ════════════════════════════════════
+
+enum Medium {
+  EMAIL
+  SMS
+  PHONE
+  WHATSAPP
+}
+
+enum ActionType {
+  SCHEDULED
+  ON_DEMAND
+}
+
+enum ActionStatus {
+  PENDING
+  SENT
+  DELIVERED
+  COMPLETED
+  CANCELLED
+  EXPIRED // ✨ NEW - test timed out with no interaction (auto-pass)
+}
+
+enum FrequencyUnit {
+  DAY
+  WEEK
+  MONTH
+}
+
+enum TestPointType {
+  LINK
+  BUTTON
+  FORM_SUBMIT
+  PAGE_VIEW
+  SMS_REPLY
+  PHONE_OPTION
+}
+
+enum TestEventType {
+  SENT
+  DELIVERED
+  OPENED
+  CLICKED
+  SUBMITTED
+  PAGE_VIEW
+  REPORTED
+  SMS_REPLIED
+  PHONE_ANSWERED
+  PHONE_INPUT
+  IGNORED
+}
+
+enum VoiceGender {
+  MALE
+  FEMALE
+  NEUTRAL
+}
+
+enum VoiceLanguage {
+  EN_US
+  EN_GB
+  ES_ES
+  ES_MX
+  FR_FR
+  DE_DE
+  IT_IT
+  PT_BR
+  JA_JP
+  ZH_CN
+}
+
+enum LinkType {
+  EXTERNAL_REDIRECT
+  LANDING_PAGE
+  CREDENTIAL_HARVEST
+  FILE_DOWNLOAD
+  QR_CODE
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TrendDirection {
+  IMPROVING
+  STABLE
+  DECLINING
+  UNKNOWN
+}
+
+// ✨ NEW - Campaign-level status
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+// ✨ NEW - Campaign scheduling strategy
+enum CampaignSchedule {
+  IMMEDIATE
+  SPREAD_1_WEEK
+  SPREAD_2_WEEKS
+  SPREAD_1_MONTH
+  CUSTOM
+}
+
+// ════════════════════════════════════
+// Auth Models
+// ════════════════════════════════════
+
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  plan          String    @default("free") // ✨ NEW - "free" | "family" | "pro"
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  sessions     Session[]
+  accounts     Account[]
+  groups       Group[]
+  participants Participant[]
+  brands       Brand[]
+  templates    Template[]
+  landingPages LandingPage[]
+  campaigns    Campaign[]    // ✨ NEW
+  activityLog  ActivityLog[] // ✨ NEW - audit trail
+
+  // ✨ NEW - notification preferences on User directly
+  notifyOnClick Boolean @default(true)
+  notifyOnFail  Boolean @default(true)
+  weeklySummary Boolean @default(false)
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// ════════════════════════════════════
+// Groups
+// ════════════════════════════════════
+
+model Group {
+  id     String @id @default(cuid())
+  name   String
+  userId String
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  participants Participant[]
+  campaigns    Campaign[]    // ✨ NEW - campaigns can target groups
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// ════════════════════════════════════
+// Participants
+// ════════════════════════════════════
+
+model Participant {
+  id      String  @id @default(cuid())
+  name    String
+  email   String
+  phone   String?
+  userId  String
+  groupId String?
+
+  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group       Group? @relation(fields: [groupId], references: [id], onDelete: SetNull) // ⚠️ CHANGED - SetNull instead of Cascade
+  testActions TestAction[]
+  stats       ParticipantStats?
+
+  // ⚠️ CHANGED - explicit join table replaces implicit many-to-many
+  bookmarks     ParticipantBrandBookmark[]
+  campaignParticipants CampaignParticipant[] // ✨ NEW
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, email]) // 🔧 FIX - prevent duplicate participants per user
+  @@index([userId])
+  @@index([groupId])
+  @@index([email])
+}
+
+// ✨ NEW - Explicit join: which brands each participant should be tested with
+model ParticipantBrandBookmark {
+  id            String @id @default(cuid())
+  participantId String
+  brandId       String
+  notes         String? // optional: "Uses this for grocery delivery", "Has Prime"
+
+  participant Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  brand       Brand       @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([participantId, brandId])
+  @@index([participantId])
+  @@index([brandId])
+}
+
+// ════════════════════════════════════
+// Brands
+// ════════════════════════════════════
+
+model Brand {
+  id              String  @id @default(cuid())
+  name            String
+  description     String?
+  icon            String? // ✨ NEW - emoji or icon key for UI
+  category        String
+  popularityLevel Int?    // 🔧 FIX - fixed typo from "poplarityLevel"
+  isCustom        Boolean @default(false)
+  isActive        Boolean @default(true) // ✨ NEW - soft delete
+  createdById     String?
+
+  createdBy         User?              @relation(fields: [createdById], references: [id])
+  templates         Template[]
+  landingPages      LandingPage[]
+  bookmarks ParticipantBrandBookmark[] // ⚠️ CHANGED - explicit join
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([category])
+  @@index([isActive])
+}
+
+// ════════════════════════════════════
+// Templates (enhanced with versioning)
+// ════════════════════════════════════
+
+model Template {
+  id          String  @id @default(cuid())
+  brandId     String?
+  name        String  // ✨ NEW - human-readable name
+  description String?
+  medium      Medium
+  content     Json
+  difficulty  Int?
+  isCustom    Boolean @default(false)
+  isActive    Boolean @default(true)  // ✨ NEW - soft delete
+  version     Int     @default(1)     // ✨ NEW - versioning
+  createdById String?
+
+  brand          Brand?          @relation(fields: [brandId], references: [id])
+  createdBy      User?           @relation(fields: [createdById], references: [id])
+  testPoints     TestPoint[]
+  testActions    TestAction[]
+  trackableLinks TrackableLink[]
+
+  emailTemplate EmailTemplate?
+  smsTemplate   SmsTemplate?
+  voiceTemplate VoiceTemplate?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([brandId])
+  @@index([medium])
+  @@index([isActive])
+}
+
+// ════════════════════════════════════
+// Medium-specific Templates
+// ════════════════════════════════════
+
+model EmailTemplate {
+  id              String   @id @default(cuid())
+  templateId      String   @unique
+  subject         String
+  htmlBody        String   @db.Text
+  altBody         String?  @db.Text
+  fromName        String
+  fromEmail       String
+  replyTo         String?
+  preheader       String?
+  includeTracking Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  template Template @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([templateId])
+}
+
+model SmsTemplate {
+  id              String   @id @default(cuid())
+  templateId      String   @unique
+  message         String
+  fromNumber      String?
+  maxLength       Int      @default(160)
+  includeShortUrl Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  template Template @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([templateId])
+}
+
+model VoiceTemplate {
+  id               String        @id @default(cuid())
+  templateId       String        @unique
+  script           String        @db.Text
+  voiceGender      VoiceGender   @default(FEMALE)
+  voiceLanguage    VoiceLanguage @default(EN_US)
+  fromNumber       String?
+  dtmfOptions      Json?
+  includeRecording Boolean       @default(false)
+  maxDuration      Int           @default(300)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  template Template @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([templateId])
+}
+
+// ════════════════════════════════════
+// Trackable Links
+// ════════════════════════════════════
+
+model TrackableLink {
+  id             String   @id @default(cuid())
+  templateId     String
+  type           LinkType
+  label          String
+  shortCode      String   @unique @default(cuid())
+  destinationUrl String?
+  landingPageId  String?
+  position       Int      @default(0)
+  metadata       Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  template    Template     @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  landingPage LandingPage? @relation(fields: [landingPageId], references: [id])
+
+  @@index([templateId])
+  @@index([shortCode])
+  @@index([landingPageId])
+}
+
+// ════════════════════════════════════════════════════════════
+// ✨ NEW — CAMPAIGNS (the missing orchestration layer)
+// ════════════════════════════════════════════════════════════
+
+model Campaign {
+  id       String           @id @default(cuid())
+  name     String
+  userId   String
+  groupId  String?
+  status   CampaignStatus   @default(DRAFT)
+  schedule CampaignSchedule @default(IMMEDIATE)
+
+  // Scheduling
+  scheduledStartAt  DateTime? // when to begin sending
+  scheduledEndAt    DateTime? // deadline to finish all sends
+  expiresAfterHours Int       @default(72) // auto-pass window
+
+  description String?
+
+  user         User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group        Group?                @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  participants CampaignParticipant[]
+  testActions  TestAction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// Junction: participants ↔ campaigns
+model CampaignParticipant {
+  id            String @id @default(cuid())
+  campaignId    String
+  participantId String
+
+  campaign    Campaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  participant Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  addedAt DateTime @default(now())
+
+  @@unique([campaignId, participantId])
+  @@index([campaignId])
+  @@index([participantId])
+}
+
+// ════════════════════════════════════
+// Test Actions (⚠️ grade consolidated)
+// ════════════════════════════════════
+
+model TestAction {
+  id            String       @id @default(cuid())
+  participantId String
+  templateId    String
+  campaignId    String?      // ✨ NEW - link to campaign
+  status        ActionStatus
+  actionType    ActionType   @default(ON_DEMAND)
+  medium        Medium
+
+  // ✨ NEW - snapshot template version at time of send
+  templateVersionAtSend Int?
+
+  // Timestamps
+  sentAt      DateTime?
+  deliveredAt DateTime?
+  completedAt DateTime?
+  expiresAt   DateTime? // ✨ NEW - when this test auto-expires
+
+  // ⚠️ CHANGED - single source of truth for grade
+  score Float?  // 0-100
+  grade String? // "A+", "A", "A-", etc.
+
+  participant Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  template    Template    @relation(fields: [templateId], references: [id])
+  campaign    Campaign?   @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  events                TestEvent[]
+  gradeBreakdown        GradeBreakdown? // ⚠️ RENAMED from GradeDetail
+  credentialSubmissions CredentialSubmission[]
+
+  createdAt DateTime @default(now())
+
+  @@index([participantId])
+  @@index([templateId])
+  @@index([campaignId])
+  @@index([status])
+  @@index([medium])
+  @@index([createdAt])
+}
+
+// ════════════════════════════════════
+// Test Events
+// ════════════════════════════════════
+
+model TestEvent {
+  id           String        @id @default(cuid())
+  testActionId String
+  testPointId  String?
+  type         TestEventType
+
+  value      String?
+  scoreDelta Int?
+  metadata   Json?
+
+  occurredAt DateTime @default(now())
+
+  testAction TestAction @relation(fields: [testActionId], references: [id], onDelete: Cascade)
+  testPoint  TestPoint? @relation(fields: [testPointId], references: [id])
+
+  @@index([testActionId])
+  @@index([type])
+  @@index([occurredAt])
+}
+
+// ════════════════════════════════════
+// Test Points
+// ════════════════════════════════════
+
+model TestPoint {
+  id         String        @id @default(cuid())
+  templateId String
+  type       TestPointType
+  label      String
+  scoreValue Int
+  order      Int?
+  severity   Int
+  metadata   Json?
+
+  template Template    @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  events   TestEvent[]
+
+  createdAt DateTime @default(now())
+
+  @@index([templateId])
+}
+
+// ════════════════════════════════════
+// ⚠️ CHANGED — Grade Breakdown (was GradeDetail)
+// Only stores the *breakdown*, final grade lives on TestAction
+// ════════════════════════════════════
+
+model GradeBreakdown {
+  id           String @id @default(cuid())
+  testActionId String @unique
+
+  // Time metrics (seconds)
+  timeToOpen  Int?
+  timeToClick Int?
+
+  // Behavior flags
+  reportedAsPhish Boolean @default(false)
+  dataSubmitted   Boolean @default(false)
+
+  // Score component breakdown
+  openedDeduction  Float @default(0)
+  clickedDeduction Float @default(0)
+  dataDeduction    Float @default(0)
+  timeDeduction    Float @default(0)
+  reportBonus      Float @default(0)
+  baseScore        Float @default(100)
+
+  riskLevel RiskLevel
+  feedback  String? @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  testAction TestAction @relation(fields: [testActionId], references: [id], onDelete: Cascade)
+}
+
+// ════════════════════════════════════
+// Participant Statistics
+// ════════════════════════════════════
+
+model ParticipantStats {
+  id            String @id @default(cuid())
+  participantId String @unique
+
+  totalTests  Int @default(0)
+  passedTests Int @default(0)
+  failedTests Int @default(0)
+
+  averageTimeToOpen  Int?
+  averageTimeToClick Int?
+  reportRate         Float @default(0)
+
+  averageScore Float?
+  averageGrade String?
+
+  currentRiskLevel RiskLevel      @default(LOW)
+  improvementTrend TrendDirection @default(UNKNOWN)
+
+  lastTestDate   DateTime?
+  lastComputedAt DateTime  @default(now()) // ✨ NEW - track staleness
+  updatedAt      DateTime  @updatedAt
+
+  participant Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+}
+
+// ════════════════════════════════════
+// Landing Pages
+// ════════════════════════════════════
+
+model LandingPage {
+  id          String  @id @default(cuid())
+  name        String
+  brandId     String?
+  title       String
+  htmlContent String  @db.Text
+  cssContent  String? @db.Text
+
+  hasUsernameField Boolean @default(true)
+  hasPasswordField Boolean @default(true)
+  hasEmailField    Boolean @default(false)
+  hasPhoneField    Boolean @default(false)
+  customFields     Json?
+
+  redirectToWarning Boolean @default(true)
+  customRedirectUrl String?
+
+  isActive    Boolean @default(true)
+  createdById String?
+
+  brand     Brand? @relation(fields: [brandId], references: [id])
+  createdBy User?  @relation(fields: [createdById], references: [id])
+
+  trackableLinks TrackableLink[]
+  submissions    CredentialSubmission[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([brandId])
+  @@index([isActive])
+}
+
+// ════════════════════════════════════
+// Credential Submissions
+// ════════════════════════════════════
+
+model CredentialSubmission {
+  id            String @id @default(cuid())
+  testActionId  String
+  landingPageId String
+
+  // Boolean flags only — never store actual credentials
+  usernameEntered Boolean @default(false)
+  passwordEntered Boolean @default(false)
+  emailEntered    Boolean @default(false)
+  phoneEntered    Boolean @default(false)
+  customData      Json?
+
+  fieldsFilled Int
+  totalFields  Int
+  timeOnPage   Int? // seconds
+
+  ipAddress   String?
+  userAgent   String?
+  submittedAt DateTime @default(now())
+
+  testAction  TestAction  @relation(fields: [testActionId], references: [id], onDelete: Cascade)
+  landingPage LandingPage @relation(fields: [landingPageId], references: [id])
+
+  @@index([testActionId])
+  @@index([landingPageId])
+}
+
+// ════════════════════════════════════════════════════════════
+// ✨ NEW — EDUCATION CONTENT
+// Shown to participants after they fail a test
+// ════════════════════════════════════════════════════════════
+
+model EducationPage {
+  id     String @id @default(cuid())
+  medium Medium
+  title  String // "How to Spot a Fake Amazon Email"
+  slug   String @unique
+
+  htmlContent String @db.Text
+  summary     String // 1-2 sentence takeaway
+  redFlags    Json?  // ["urgency", "fake_sender", "suspicious_link", ...]
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([medium])
+  @@index([slug])
+}
+
+// ════════════════════════════════════════════════════════════
+// ✨ NEW — ACTIVITY LOG (audit trail)
+// ════════════════════════════════════════════════════════════
+
+model ActivityLog {
+  id     String @id @default(cuid())
+  userId String
+  action String // "campaign.created", "participant.added", "test.sent", "results.viewed"
+
+  resourceType String? // "campaign", "participant", "testAction"
+  resourceId   String?
+
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([action])
+  @@index([resourceType, resourceId])
+  @@index([createdAt])
+}

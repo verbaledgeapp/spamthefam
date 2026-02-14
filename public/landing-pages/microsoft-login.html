@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sign in to your Microsoft account</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family:
+          "Segoe UI",
+          -apple-system,
+          BlinkMacSystemFont,
+          "Roboto",
+          "Helvetica Neue",
+          sans-serif;
+        background-color: #fff;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+        color: #1b1b1b;
+      }
+
+      .container {
+        width: 100%;
+        max-width: 440px;
+        padding: 44px;
+      }
+
+      .logo {
+        margin-bottom: 24px;
+        text-align: left;
+      }
+
+      .logo svg {
+        width: 108px;
+        height: 24px;
+      }
+
+      .card {
+        background: #fff;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+        padding: 44px;
+      }
+
+      h1 {
+        font-size: 24px;
+        font-weight: 600;
+        margin-bottom: 16px;
+        color: #1b1b1b;
+      }
+
+      .subtitle {
+        font-size: 15px;
+        color: #1b1b1b;
+        margin-bottom: 24px;
+      }
+
+      .form-group {
+        margin-bottom: 24px;
+      }
+
+      label {
+        display: block;
+        font-size: 15px;
+        margin-bottom: 8px;
+        color: #1b1b1b;
+      }
+
+      input[type="text"],
+      input[type="email"],
+      input[type="password"],
+      input[type="tel"] {
+        width: 100%;
+        padding: 8px 12px;
+        font-size: 15px;
+        border: 1px solid #8a8886;
+        background: #fff;
+        color: #1b1b1b;
+        font-family: inherit;
+      }
+
+      input:focus {
+        outline: none;
+        border: 1px solid #0067b8;
+        box-shadow: 0 0 0 1px #0067b8;
+      }
+
+      .checkbox-group {
+        margin-bottom: 24px;
+        display: flex;
+        align-items: center;
+      }
+
+      .checkbox-group input[type="checkbox"] {
+        width: 20px;
+        height: 20px;
+        margin-right: 8px;
+        cursor: pointer;
+      }
+
+      .checkbox-group label {
+        margin: 0;
+        cursor: pointer;
+        font-size: 15px;
+      }
+
+      .button {
+        background: #0067b8;
+        color: white;
+        border: none;
+        padding: 10px 12px;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        width: 100%;
+        font-family: inherit;
+        transition: background 0.2s;
+      }
+
+      .button:hover {
+        background: #005a9e;
+      }
+
+      .button:active {
+        background: #004578;
+      }
+
+      .links {
+        margin-top: 24px;
+        font-size: 13px;
+      }
+
+      .links a {
+        color: #0067b8;
+        text-decoration: none;
+      }
+
+      .links a:hover {
+        text-decoration: underline;
+      }
+
+      .footer {
+        margin-top: 24px;
+        text-align: center;
+        font-size: 11px;
+        color: #605e5c;
+      }
+
+      .footer a {
+        color: #605e5c;
+        text-decoration: none;
+        margin: 0 8px;
+      }
+
+      .error {
+        color: #a80000;
+        font-size: 13px;
+        margin-top: 8px;
+        display: none;
+      }
+
+      .loading {
+        display: none;
+        text-align: center;
+        padding: 20px;
+      }
+
+      .spinner {
+        border: 3px solid #f3f3f3;
+        border-top: 3px solid #0067b8;
+        border-radius: 50%;
+        width: 40px;
+        height: 40px;
+        animation: spin 1s linear infinite;
+        margin: 0 auto;
+      }
+
+      @keyframes spin {
+        0% {
+          transform: rotate(0deg);
+        }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* Custom fields styling */
+      .custom-field {
+        margin-bottom: 24px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <!-- Microsoft Logo -->
+      <div class="logo">
+        <svg viewBox="0 0 108 24" xmlns="http://www.w3.org/2000/svg">
+          <path
+            fill="#5E5E5E"
+            d="M44.836 4.6v13.8h-5.4V4.6h5.4zm23.4 0v13.8h-5.4V4.6h5.4zM0 0h10.8v10.8H0V0zm12 0h10.8v10.8H12V0zM0 12h10.8v10.8H0V12zm12 0h10.8v10.8H12V12zm21.6-7.4v13.8h-5.4V4.6h5.4z"
+          />
+          <text
+            x="44"
+            y="18"
+            font-family="Segoe UI,sans-serif"
+            font-size="17"
+            font-weight="600"
+            fill="#5E5E5E"
+          >
+            Microsoft
+          </text>
+        </svg>
+      </div>
+
+      <!-- Login Card -->
+      <div class="card">
+        <h1>Sign in</h1>
+        <div class="subtitle">to continue to Microsoft Security Update</div>
+
+        <form id="loginForm" onsubmit="handleSubmit(event)">
+          <!-- Username/Email Field -->
+          <div class="form-group">
+            <label for="email">Email, phone, or Skype</label>
+            <input
+              type="text"
+              id="email"
+              name="email"
+              required
+              autocomplete="username"
+            />
+            <div class="error" id="emailError">
+              Please enter a valid email or phone number.
+            </div>
+          </div>
+
+          <!-- Password Field -->
+          <div class="form-group">
+            <label for="password">Password</label>
+            <input
+              type="password"
+              id="password"
+              name="password"
+              required
+              autocomplete="current-password"
+            />
+            <div class="error" id="passwordError">
+              Please enter your password.
+            </div>
+          </div>
+
+          <!-- Custom Fields Container (dynamically populated) -->
+          <div id="customFieldsContainer"></div>
+
+          <!-- Keep me signed in -->
+          <div class="checkbox-group">
+            <input
+              type="checkbox"
+              id="keepSignedIn"
+              name="keepSignedIn"
+              checked
+            />
+            <label for="keepSignedIn">Keep me signed in</label>
+          </div>
+
+          <button type="submit" class="button">Sign in</button>
+
+          <div class="links">
+            <a href="#" onclick="return false;">Can't access your account?</a
+            ><br />
+            <a href="#" onclick="return false;">Sign-in options</a>
+          </div>
+        </form>
+
+        <div class="loading" id="loading">
+          <div class="spinner"></div>
+          <p style="margin-top: 16px; color: #605e5c">
+            Verifying credentials...
+          </p>
+        </div>
+      </div>
+
+      <div class="footer">
+        <a href="#" onclick="return false;">Terms of use</a>
+        <a href="#" onclick="return false;">Privacy & cookies</a>
+        <span>...</span>
+      </div>
+    </div>
+
+    <script>
+      // Get test action ID and landing page ID from URL
+      const urlParams = new URLSearchParams(window.location.search);
+      const testActionId = urlParams.get('testId');
+      const landingPageId = urlParams.get('pageId');
+
+      // Track when user arrived on page
+      const pageLoadTime = Date.now();
+
+      // Store custom fields configuration (injected from server)
+      let customFieldsConfig = {{CUSTOM_FIELDS}} || [];
+      let totalFieldsCount = 2; // username + password
+
+      // Initialize custom fields if they exist
+      function initializeCustomFields() {
+          const container = document.getElementById('customFieldsContainer');
+          if (!customFieldsConfig || customFieldsConfig.length === 0) {
+              return;
+          }
+
+          customFieldsConfig.forEach((field, index) => {
+              const fieldDiv = document.createElement('div');
+              fieldDiv.className = 'custom-field';
+
+              const label = document.createElement('label');
+              label.setAttribute('for', `custom_${index}`);
+              label.textContent = field.label || `Field ${index + 1}`;
+
+              const input = document.createElement('input');
+              input.type = field.type || 'text';
+              input.id = `custom_${index}`;
+              input.name = `custom_${index}`;
+              if (field.required) {
+                  input.required = true;
+              }
+              if (field.placeholder) {
+                  input.placeholder = field.placeholder;
+              }
+
+              fieldDiv.appendChild(label);
+              fieldDiv.appendChild(input);
+              container.appendChild(fieldDiv);
+
+              totalFieldsCount++;
+          });
+      }
+
+      // Initialize on page load
+      initializeCustomFields();
+
+      async function handleSubmit(event) {
+          event.preventDefault();
+
+          const form = document.getElementById('loginForm');
+          const loading = document.getElementById('loading');
+          const emailField = document.getElementById('email');
+          const passwordField = document.getElementById('password');
+
+          // Hide form, show loading
+          form.style.display = 'none';
+          loading.style.display = 'block';
+
+          // Calculate time on page
+          const timeOnPage = Math.round((Date.now() - pageLoadTime) / 1000);
+
+          // Track which fields were filled (boolean flags only)
+          const fieldsEntered = {
+              username: emailField.value.trim().length > 0,
+              password: passwordField.value.trim().length > 0,
+              email: false,
+              phone: false,
+          };
+
+          // Count filled fields
+          let fieldsFilled = 0;
+          if (fieldsEntered.username) fieldsFilled++;
+          if (fieldsEntered.password) fieldsFilled++;
+
+          // Track custom fields (only boolean flags, no actual values)
+          const customFieldData = {};
+          customFieldsConfig.forEach((field, index) => {
+              const input = document.getElementById(`custom_${index}`);
+              if (input) {
+                  const filled = input.value.trim().length > 0;
+                  customFieldData[field.name || `field_${index}`] = filled;
+                  if (filled) fieldsFilled++;
+              }
+          });
+
+          try {
+              // Submit to tracking endpoint
+              // PRIVACY: Only boolean flags, NEVER actual values
+              const response = await fetch('/api/track/credential-submit', {
+                  method: 'POST',
+                  headers: {
+                      'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({
+                      testActionId,
+                      landingPageId,
+                      fieldsEntered, // Only boolean flags for standard fields
+                      customData: customFieldData, // Only boolean flags for custom fields
+                      fieldsFilled, // Total count
+                      totalFields: totalFieldsCount,
+                      timeOnPage,
+                  }),
+              });
+
+              const data = await response.json();
+
+              // Simulate processing delay (realistic)
+              setTimeout(() => {
+                  // Redirect to phishing warning page
+                  window.location.href = data.redirectUrl || '/phishing-warning?brand=Microsoft&test=' + testActionId + '&severity=high';
+              }, 1500);
+
+          } catch (error) {
+              console.error('Submission error:', error);
+              // Still redirect even on error
+              setTimeout(() => {
+                  window.location.href = '/phishing-warning?brand=Microsoft&test=' + testActionId + '&severity=high';
+              }, 1500);
+          }
+      }
+
+      // Prevent actual link navigation
+      document.querySelectorAll('a').forEach(link => {
+          link.addEventListener('click', (e) => {
+              e.preventDefault();
+              return false;
+          });
+      });
+
+      // Optional: Track focus events to measure engagement
+      let fieldInteractions = {};
+      document.querySelectorAll('input[type="text"], input[type="password"], input[type="email"], input[type="tel"]').forEach(input => {
+          input.addEventListener('focus', () => {
+              if (!fieldInteractions[input.id]) {
+                  fieldInteractions[input.id] = {
+                      focused: true,
+                      focusTime: Date.now()
+                  };
+              }
+          });
+
+          input.addEventListener('blur', () => {
+              if (fieldInteractions[input.id]) {
+                  fieldInteractions[input.id].blurred = true;
+                  fieldInteractions[input.id].timeSpent = Date.now() - fieldInteractions[input.id].focusTime;
+              }
+          });
+      });
+    </script>
+  </body>
+</html>
